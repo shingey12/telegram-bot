@@ -5,8 +5,11 @@ from datetime import datetime, timedelta
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 
-TOKEN = os.getenv("9140639431:AAGEOlar8kGpOPmlGvx7Oqw6mL3A1MP8DqU")
+TOKEN = os.getenv("TOKEN")
 CANAL = "@melhorfabr"
+
+if not TOKEN:
+    raise ValueError("TOKEN não encontrado! Configure a variável TOKEN no Railway.")
 
 textos = [
     "🚨🔥 SÓ POR 20 MINUTOS 🔥🚨\n\nEsse link tá pagando demais agora.\n\nMelhor horário ativo. Entra antes de acabar.\n\n👉 {link}",
