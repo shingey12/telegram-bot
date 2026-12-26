@@ -2,14 +2,14 @@ import random
 import asyncio
 import os
 from datetime import datetime, timedelta
-from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 TOKEN = os.getenv("TOKEN")
 CANAL = "@melhorfabr"
 
 if not TOKEN:
-    raise ValueError("TOKEN não encontrado! Configure a variável TOKEN no Railway.")
+    raise ValueError("TOKEN não encontrado!")
 
 textos = [
     "🚨🔥 SÓ POR 20 MINUTOS 🔥🚨\n\nEsse link tá pagando demais agora.\n\nMelhor horário ativo. Entra antes de acabar.\n\n👉 {link}",
@@ -20,18 +20,83 @@ textos = [
     "🚀💰 SÓ POR 15 MINUTOS 💰🚀\n\nPAGANDO DEMAIS agora.\n\nNão enrola. Entra e testa.\n\n👉 {link}",
 ]
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Manda uma foto com o link na legenda que eu agendo na madrugada.")
+pending = {}
 
-async def receber_foto(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message.photo or not update.message.caption:
-        await update.message.reply_text("Manda a foto com o link na legenda.")
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Manda uma foto ou vídeo com o link na legenda.")
+
+async def receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.message
+    if not msg.caption:
+        await msg.reply_text("Manda o link na legenda da foto/vídeo.")
         return
 
-    link = update.message.caption.strip()
-    texto = random.choice(textos).format(link=link)
-    file_id = update.message.photo[-1].file_id
+    file_id = None
+    tipo = None
+    if msg.photo:
+        file_id = msg.photo[-1].file_id
+        tipo = "photo"
+    elif msg.video:
+        file_id = msg.video.file_id
+        tipo = "video"
+    else:
+        await msg.reply_text("Manda foto ou vídeo.")
+        return
 
+    user_id = update.effective_user.id
+    pending[user_id] = {
+        "file_id": file_id,
+        "tipo": tipo,
+        "link": msg.caption.strip()
+    }
+
+    keyboard = [
+        [InlineKeyboardButton("🎲 Horário Aleatório (Madrugada)", callback_data="random")],
+        [InlineKeyboardButton("🕐 Horário Manual", callback_data="manual")]
+    ]
+    await msg.reply_text("Como quer agendar?", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    user_id = query.from_user.id
+
+    if user_id not in pending:
+        await query.edit_message_text("Manda a mídia de novo.")
+        return
+
+    data = pending[user_id]
+
+    if query.data == "random":
+        await agendar_random(query, context, data)
+        del pending[user_id]
+    elif query.data == "manual":
+        await query.edit_message_text("Manda o horário no formato HH:MM (ex: 02:30)")
+        context.user_data["waiting_time"] = data
+
+async def receber_horario(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if "waiting_time" not in context.user_data:
+        return
+
+    texto = update.message.text.strip()
+    try:
+        hora, minuto = map(int, texto.split(":"))
+        if not (0 <= hora <= 23 and 0 <= minuto <= 59):
+            raise ValueError
+    except:
+        await update.message.reply_text("Formato inválido. Use HH:MM (ex: 02:47)")
+        return
+
+    data = context.user_data["waiting_time"]
+    agora = datetime.now()
+    horario = agora.replace(hour=hora, minute=minuto, second=random.randint(0,59), microsecond=0)
+    if horario <= agora:
+        horario += timedelta(days=1)
+
+    await agendar(update, context, data, horario)
+    del context.user_data["waiting_time"]
+
+async def agendar_random(query, context, data):
     agora = datetime.now()
     hora = random.randint(1, 5)
     minuto = random.randint(0, 59)
@@ -39,25 +104,40 @@ async def receber_foto(update: Update, context: ContextTypes.DEFAULT_TYPE):
     horario = agora.replace(hour=hora, minute=minuto, second=segundo, microsecond=0)
     if horario <= agora:
         horario += timedelta(days=1)
+    await agendar(query, context, data, horario)
 
-    segundos = (horario - agora).total_seconds()
+async def agendar(source, context, data, horario):
+    link = data["link"]
+    texto = random.choice(textos).format(link=link)
+    file_id = data["file_id"]
+    tipo = data["tipo"]
+
+    segundos = (horario - datetime.now()).total_seconds()
 
     async def postar():
-        await asyncio.sleep(segundos)
+        await asyncio.sleep(max(0, segundos))
         try:
-            await context.bot.send_photo(chat_id=CANAL, photo=file_id, caption=texto)
+            if tipo == "photo":
+                await context.bot.send_photo(chat_id=CANAL, photo=file_id, caption=texto)
+            else:
+                await context.bot.send_video(chat_id=CANAL, video=file_id, caption=texto)
         except Exception as e:
-            print(f"Erro ao postar: {e}")
+            print(f"Erro: {e}")
 
     asyncio.create_task(postar())
-    await update.message.reply_text(
-        f"✅ Agendado para {horario.strftime('%d/%m às %H:%M:%S')}"
-    )
+
+    msg = f"✅ Agendado para {horario.strftime('%d/%m às %H:%M:%S')}"
+    if hasattr(source, "edit_message_text"):
+        await source.edit_message_text(msg)
+    else:
+        await source.message.reply_text(msg)
 
 def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.PHOTO, receber_foto))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.VIDEO, receber_midia))
+    app.add_handler(CallbackQueryHandler(callback))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receber_horario))
     print("Bot online...")
     app.run_polling()
 
