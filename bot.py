@@ -13,14 +13,45 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 if not TOKEN:
     raise ValueError("TOKEN não encontrado!")
 
-textos = [
-    "🚨🔥 SÓ POR 20 MINUTOS 🔥🚨\n\nEsse link tá pagando demais agora.\n\nMelhor horário ativo. Entra antes de acabar.\n\n👉 {link}",
-    "🚨🔥 SÓ POR 30 MINUTOS 🔥🚨\n\nEsse link tá pagando demais agora.\n\nMelhor horário ativo. Entra antes de acabar.\n\n👉 {link}",
-    "🚨🔥 SÓ POR 1 HORA 🔥🚨\n\nEsse link tá pagando demais agora.\n\nMelhor horário ativo. Entra antes de acabar.\n\n👉 {link}",
-    "💥💸 SÓ POR 20 MINUTOS 💸💥\n\nTá pagando muito nesse horário.\n\nEntra agora, depois pode mudar.\n\n👉 {link}",
-    "⏰🔥 SÓ POR 30 MINUTOS 🔥⏰\n\nMelhor horário do dia ligado.\n\nQuem entrar agora aproveita mais.\n\n👉 {link}",
-    "🚀💰 SÓ POR 15 MINUTOS 💰🚀\n\nPAGANDO DEMAIS agora.\n\nNão enrola. Entra e testa.\n\n👉 {link}",
-]
+def gerar_texto(link):
+    tempos = ["15 MINUTOS", "20 MINUTOS", "30 MINUTOS", "45 MINUTOS", "1 HORA"]
+    tempo = random.choice(tempos)
+
+    inicios = [
+        f"🚨🔥 SÓ POR {tempo} 🔥🚨",
+        f"💥💸 {tempo} APENAS 💸💥",
+        f"⏰🔥 SÓ POR {tempo} 🔥⏰",
+        f"🚀💰 {tempo} RESTANTES 💰🚀",
+        f"⚠️🔥 {tempo} 🔥⚠️",
+    ]
+
+    meios = [
+        "Esse link tá pagando demais agora.",
+        "Tá pagando muito nesse horário.",
+        "Melhor horário ativo agora.",
+        "PAGANDO DEMAIS nesse momento.",
+        "Agora é o melhor horário.",
+        "Tá num dos melhores horários.",
+        "O link tá forte agora.",
+    ]
+
+    finais = [
+        "Entra antes de acabar.",
+        "Entra agora, depois pode mudar.",
+        "Quem entrar agora aproveita mais.",
+        "Não enrola. Entra e testa.",
+        "Entra enquanto ainda tá assim.",
+        "Aproveita antes de fechar.",
+        "Entra e vê por conta própria.",
+    ]
+
+    texto = (
+        f"{random.choice(inicios)}\n\n"
+        f"{random.choice(meios)}\n\n"
+        f"{random.choice(finais)}\n\n"
+        f"👉 {link}"
+    )
+    return texto
 
 pending = {}
 
@@ -113,7 +144,7 @@ async def agendar_random(query, context, data):
 
 async def agendar(source, context, data, horario):
     link = data["link"]
-    texto = random.choice(textos).format(link=link)
+    texto = gerar_texto(link)
     file_id = data["file_id"]
     tipo = data["tipo"]
 
