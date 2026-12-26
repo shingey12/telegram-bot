@@ -21,7 +21,6 @@ auto_sessions = {}
 def agora_brasil():
     return datetime.now(FUSO)
 
-# Textos do modo NORMAL (originais)
 def gerar_texto_normal(link):
     tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN"]
     tempo = random.choice(tempos)
@@ -61,7 +60,6 @@ def gerar_texto_normal(link):
         f"👉 {link}"
     )
 
-# Textos do modo AUTOMATIZADO (spam)
 def gerar_texto_auto(link):
     jogadores = random.randint(190, 380)
     opcoes = [
@@ -126,20 +124,25 @@ async def receber_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if user_id not in auto_sessions:
         return
 
-    link = update.message.text.strip()
-    if not link.startswith(("http://", "https://")):
-        await update.message.reply_text("Manda um link válido.")
+    texto = update.message.text or ""
+    links = [l.strip() for l in texto.replace("\n", " ").split() if l.strip().startswith(("http://", "https://"))]
+
+    if not links:
+        await update.message.reply_text("Nenhum link válido.")
         return
 
     sess = auto_sessions[user_id]
-    if len(sess["links"]) >= 5:
-        await update.message.reply_text("Máximo de 5 links.")
-        return
+    adicionados = 0
+    for link in links:
+        if len(sess["links"]) >= 5:
+            break
+        if link not in sess["links"]:
+            sess["links"].append(link)
+            adicionados += 1
 
-    sess["links"].append(link)
     keyboard = [[InlineKeyboardButton("✅ Pronto", callback_data="auto_pronto")]]
     await update.message.reply_text(
-        f"✅ Link {len(sess['links'])}/5 adicionado.\nManda mais ou clica em Pronto.",
+        f"✅ {adicionados} link(s) adicionado(s). Total: {len(sess['links'])}/5\nManda mais ou clica em Pronto.",
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
 
@@ -170,7 +173,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "auto":
         auto_sessions[user_id] = {"file_id": pdata["file_id"], "tipo": pdata["tipo"], "links": []}
         pending.pop(user_id, None)
-        await query.edit_message_text("Modo Automatizado ativado.\n\nManda até 5 links.\nQuando terminar, clica em Pronto.")
+        await query.edit_message_text("Modo Automatizado ativado.\n\nManda até 5 links (pode mandar vários juntos).\nQuando terminar, clica em Pronto.")
         return
 
     pending.pop(user_id, None)
@@ -197,7 +200,7 @@ async def mostrar_preview(query, user_id, context):
         h = gerar_horario()
         horarios.append(h)
         txt = gerar_texto_auto(link)
-        preview += f"{i}. {h.strftime('%H:%M')}\n{txt[:90]}...\n\n"
+        preview += f"{i}. {h.strftime('%H:%M')}\n{txt[:100]}...\n\n"
 
     context.user_data["horarios_auto"] = horarios
     keyboard = [
