@@ -9,15 +9,14 @@ from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQu
 
 TOKEN = os.getenv("TOKEN")
 CANAL = os.getenv("CANAL", "@melhorfabr")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))  # Coloca seu ID aqui depois
-DB_PATH = os.getenv("DB_PATH", "/data/bot.db")  # Volume no Railway
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0") or "0")
+DB_PATH = os.getenv("DB_PATH", "/data/bot.db")
 FUSO = ZoneInfo("America/Sao_Paulo")
 
 if not TOKEN:
     raise ValueError("TOKEN não encontrado!")
 
-# Estados por usuário
-user_states = {}  # user_id -> "waiting_time" | "auto" | None
+user_states = {}
 pending = {}
 auto_sessions = {}
 
@@ -79,10 +78,11 @@ def add_history(horario, texto, status):
     conn.commit()
     conn.close()
 
-def gerar_texto_normal(link):
+def gerar_texto_normal(link, jogadores=None):
+    if jogadores is None:
+        jogadores = random.randint(190, 380)
     tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN"]
     tempo = random.choice(tempos)
-    jogadores = random.randint(190, 380)
     entraram = random.randint(25, 70)
     minutos = random.randint(4, 12)
     var = random.choice(["subindo", "oscilando", "em alta", "subindo rápido"])
@@ -113,7 +113,7 @@ def gerar_texto_normal(link):
         "Aproveita antes de fechar.",
     ])
     extras = random.sample(linhas, k=random.randint(2, 3))
-    return f"{titulo}\n\n" + "\n".join(extras) + f"\n\n{chamada}\n{final}\n\n👉 {link}"
+    return f"{titulo}\n\n" + "\n".join(extras) + f"\n\n{chamada}\n{final}\n\n👉 {link}", jogadores
 
 def gerar_texto_auto(link):
     jogadores = random.randint(190, 380)
@@ -140,7 +140,6 @@ def gerar_horario():
         horario = agora_dt.replace(hour=h, minute=m, second=s, microsecond=0)
         if horario <= agora_dt:
             horario += timedelta(days=1)
-        # Checa conflito no DB
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("SELECT horario FROM schedules WHERE status = 'pending'")
@@ -152,7 +151,7 @@ def gerar_horario():
 
 async def is_admin(update: Update) -> bool:
     if ADMIN_ID == 0:
-        return True  # Enquanto não configurar
+        return True
     return update.effective_user.id == ADMIN_ID
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -183,7 +182,7 @@ async def receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
     file_id = msg.photo[-1].file_id if msg.photo else msg.video.file_id
     tipo = "photo" if msg.photo else "video"
     link = msg.caption.strip()
-    texto = gerar_texto_normal(link)
+    texto, _ = gerar_texto_normal(link)
 
     pending[user_id] = {"file_id": file_id, "tipo": tipo, "link": link, "texto": texto}
 
@@ -332,7 +331,8 @@ async def confirmar_auto(query, user_id, context):
         data = {
             "file_id": sess["file_id"],
             "tipo": sess["tipo"],
-            "texto": gerar_texto_auto(link)
+            "texto": gerar_texto_auto(link),
+            "link": link
         }
         await criar_agendamento(context, data, h)
 
@@ -350,12 +350,41 @@ async def criar_agendamento(context, data, horario):
 
     asyncio.create_task(job())
 
+async def animar_numero(context, chat_id, message_id, link, tipo_texto="normal"):
+    """Edita a mensagem algumas vezes mudando o número."""
+    await asyncio.sleep(random.randint(18, 28))
+    for i in range(random.randint(2, 3)):
+        try:
+            novo_num = random.randint(180, 410)
+            if tipo_texto == "normal":
+                novo_texto, _ = gerar_texto_normal(link, jogadores=novo_num)
+            else:
+                # Para auto, só muda o número na primeira linha de forma simples
+                novo_texto = gerar_texto_auto(link).replace(
+                    str(random.randint(190, 380)), str(novo_num), 1
+                )
+            await context.bot.edit_message_caption(
+                chat_id=chat_id,
+                message_id=message_id,
+                caption=novo_texto
+            )
+            await asyncio.sleep(random.randint(20, 35))
+        except Exception as e:
+            print(f"Erro ao animar: {e}")
+            break
+
 async def executar_post(context, data, sid=None, horario=None):
     try:
         if data["tipo"] == "photo":
-            await context.bot.send_photo(CANAL, data["file_id"], caption=data["texto"])
+            msg = await context.bot.send_photo(CANAL, data["file_id"], caption=data["texto"])
         else:
-            await context.bot.send_video(CANAL, data["file_id"], caption=data["texto"])
+            msg = await context.bot.send_video(CANAL, data["file_id"], caption=data["texto"])
+
+        # Inicia animação do número (só se tiver link)
+        if "link" in data or "👉" in data.get("texto", ""):
+            link = data.get("link") or data["texto"].split("👉")[-1].strip()
+            asyncio.create_task(animar_numero(context, msg.chat_id, msg.message_id, link))
+
         if sid:
             update_status(sid, "posted")
         add_history(horario or agora(), data["texto"], "ok")
@@ -453,7 +482,7 @@ async def restaurar_agendamentos(app: Application):
         horario = datetime.fromisoformat(horario_str)
         data = {"file_id": file_id, "tipo": tipo, "texto": texto}
         segundos = (horario - agora()).total_seconds()
-        if segundos < -300:  # Mais de 5 min atrasado
+        if segundos < -300:
             update_status(sid, "missed")
             continue
 
