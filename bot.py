@@ -94,7 +94,6 @@ def gerar_texto_normal(link):
         f"⚡🚨 {tempo} • PICO AGORA 🚨⚡",
     ])
 
-    # Uma linha principal com o número
     linha_numero = random.choice([
         f"👥 {jogadores} usuários agora ({var})",
         f"🔥 {jogadores} pessoas nesse link agora",
@@ -141,7 +140,6 @@ def gerar_texto_auto(link):
     return random.choice(opcoes)
 
 def atualizar_numero(texto, novo_numero):
-    """Substitui o primeiro número de 3 dígitos encontrado pelo novo número."""
     return re.sub(r'\b\d{3}\b', str(novo_numero), texto, count=1)
 
 def gerar_horario():
@@ -165,7 +163,10 @@ def gerar_horario():
 async def is_admin(update: Update) -> bool:
     if ADMIN_ID == 0:
         return True
-    return update.effective_user.id == ADMIN_ID
+    user = update.effective_user
+    if not user:
+        return False
+    return user.id == ADMIN_ID
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await is_admin(update):
@@ -364,7 +365,6 @@ async def criar_agendamento(context, data, horario):
     asyncio.create_task(job())
 
 async def animar_numero(context, chat_id, message_id, texto_original):
-    """Só muda o número, mantém o resto do texto."""
     await asyncio.sleep(random.randint(15, 25))
     texto_atual = texto_original
     for _ in range(random.randint(2, 3)):
@@ -388,7 +388,6 @@ async def executar_post(context, data, sid=None, horario=None):
         else:
             msg = await context.bot.send_video(CANAL, data["file_id"], caption=data["texto"])
 
-        # Anima só o número
         asyncio.create_task(animar_numero(context, msg.chat_id, msg.message_id, data["texto"]))
 
         if sid:
