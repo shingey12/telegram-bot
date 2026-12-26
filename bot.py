@@ -2,11 +2,13 @@ import random
 import asyncio
 import os
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
 TOKEN = os.getenv("TOKEN")
 CANAL = "@melhorfabr"
+FUSO = ZoneInfo("America/Sao_Paulo")
 
 if not TOKEN:
     raise ValueError("TOKEN não encontrado!")
@@ -21,6 +23,9 @@ textos = [
 ]
 
 pending = {}
+
+def agora_brasil():
+    return datetime.now(FUSO)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Manda uma foto ou vídeo com o link na legenda.")
@@ -88,7 +93,7 @@ async def receber_horario(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     data = context.user_data["waiting_time"]
-    agora = datetime.now()
+    agora = agora_brasil()
     horario = agora.replace(hour=hora, minute=minuto, second=random.randint(0,59), microsecond=0)
     if horario <= agora:
         horario += timedelta(days=1)
@@ -97,7 +102,7 @@ async def receber_horario(update: Update, context: ContextTypes.DEFAULT_TYPE):
     del context.user_data["waiting_time"]
 
 async def agendar_random(query, context, data):
-    agora = datetime.now()
+    agora = agora_brasil()
     hora = random.randint(1, 5)
     minuto = random.randint(0, 59)
     segundo = random.randint(0, 59)
@@ -112,7 +117,7 @@ async def agendar(source, context, data, horario):
     file_id = data["file_id"]
     tipo = data["tipo"]
 
-    segundos = (horario - datetime.now()).total_seconds()
+    segundos = (horario - agora_brasil()).total_seconds()
 
     async def postar():
         await asyncio.sleep(max(0, segundos))
@@ -126,7 +131,7 @@ async def agendar(source, context, data, horario):
 
     asyncio.create_task(postar())
 
-    msg = f"✅ Agendado para {horario.strftime('%d/%m às %H:%M:%S')}"
+    msg = f"✅ Agendado para {horario.strftime('%d/%m às %H:%M:%S')} (horário de Brasília)"
     if hasattr(source, "edit_message_text"):
         await source.edit_message_text(msg)
     else:
