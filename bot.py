@@ -25,6 +25,8 @@ def gerar_texto_normal(link):
     tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN"]
     tempo = random.choice(tempos)
     jogadores = random.randint(190, 380)
+    entraram = random.randint(25, 70)
+    minutos = random.randint(4, 12)
     variacoes = ["subindo", "oscilando", "em alta", "subindo rápido"]
     var = random.choice(variacoes)
 
@@ -34,11 +36,14 @@ def gerar_texto_normal(link):
         f"🔥💀 {tempo} • JANELA CURTA 💀🔥",
         f"⚡🚨 {tempo} • PICO AGORA 🚨⚡",
     ]
+
     linhas = [
         f"👥 {jogadores} usuários agora ({var})",
         f"🔥 {jogadores} pessoas nesse link agora",
-        f"📈 {jogadores} usuários • {var}",
+        f"⚡ {entraram} pessoas entraram nos últimos {minutos} min",
+        f"📉 Fora desse horário o movimento cai",
     ]
+
     chamadas = [
         "Quem enrolar pega o pico já passado.",
         "Não é todo dia que abre assim.",
@@ -46,16 +51,20 @@ def gerar_texto_normal(link):
         "Janela curta pra caralho.",
         "Tá pagando diferente agora.",
     ]
+
     finais = [
         "Entra enquanto ainda tá aberto.",
         "Entra ou fica de fora.",
         "Não fica olhando. Entra.",
         "Aproveita antes de fechar.",
     ]
+
+    extras = random.sample(linhas, k=random.randint(2, 3))
+
     return (
         f"{random.choice(titulos)}\n\n"
-        f"{random.choice(linhas)}\n"
-        f"{random.choice(chamadas)}\n\n"
+        + "\n".join(extras) + "\n\n"
+        f"{random.choice(chamadas)}\n"
         f"{random.choice(finais)}\n\n"
         f"👉 {link}"
     )
