@@ -16,11 +16,13 @@ if not TOKEN:
 agendamentos = []
 historico = []
 pending = {}
+auto_sessions = {}
 
 def agora_brasil():
     return datetime.now(FUSO)
 
-def gerar_texto(link):
+# Textos do modo NORMAL (originais)
+def gerar_texto_normal(link):
     tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN"]
     tempo = random.choice(tempos)
     jogadores = random.randint(190, 380)
@@ -33,13 +35,11 @@ def gerar_texto(link):
         f"🔥💀 {tempo} • JANELA CURTA 💀🔥",
         f"⚡🚨 {tempo} • PICO AGORA 🚨⚡",
     ]
-
     linhas = [
         f"👥 {jogadores} usuários agora ({var})",
         f"🔥 {jogadores} pessoas nesse link agora",
         f"📈 {jogadores} usuários • {var}",
     ]
-
     chamadas = [
         "Quem enrolar pega o pico já passado.",
         "Não é todo dia que abre assim.",
@@ -47,14 +47,12 @@ def gerar_texto(link):
         "Janela curta pra caralho.",
         "Tá pagando diferente agora.",
     ]
-
     finais = [
         "Entra enquanto ainda tá aberto.",
         "Entra ou fica de fora.",
         "Não fica olhando. Entra.",
         "Aproveita antes de fechar.",
     ]
-
     return (
         f"{random.choice(titulos)}\n\n"
         f"{random.choice(linhas)}\n"
@@ -63,73 +61,85 @@ def gerar_texto(link):
         f"👉 {link}"
     )
 
-def gerar_horario_aleatorio():
+# Textos do modo AUTOMATIZADO (spam)
+def gerar_texto_auto(link):
+    jogadores = random.randint(190, 380)
+    opcoes = [
+        f"🚨💀 {jogadores} JOGADORES AGORA 💀🚨\nGANHARAM BASTANTE, CORRE\n\n👉 {link}",
+        f"💥 {jogadores} PESSOAS DENTRO 💥\n100% BÔNUS ATIVO\n\n👉 {link}",
+        f"🔥 {jogadores} USUÁRIOS JOGANDO 🔥\nTÁ PAGANDO MUITO\n\n👉 {link}",
+        f"⚡ {jogadores} JOGADORES ONLINE ⚡\nENTRA ANTES QUE ACABE\n\n👉 {link}",
+        f"💰 {jogadores} PESSOAS NESSE LINK 💰\nBÔNUS LIBERADO AGORA\n\n👉 {link}",
+        f"📈 {jogadores} JOGADORES ATIVOS 📈\nCORRE QUE TÁ BOM\n\n👉 {link}",
+        f"👀 {jogadores} USUÁRIOS AGORA 👀\nMUITA GENTE DENTRO\n\n👉 {link}",
+        f"🎯 {jogadores} PESSOAS JOGANDO 🎯\nBÔNUS DE 100% ROLANDO\n\n👉 {link}",
+        f"💸 {jogadores} JOGADORES 💸\nTÁ SAINDO DINHEIRO\n\n👉 {link}",
+        f"⚠️ {jogadores} USUÁRIOS ONLINE ⚠️\nENTRA E TESTA\n\n👉 {link}",
+    ]
+    return random.choice(opcoes)
+
+def gerar_horario():
     agora = agora_brasil()
-    tentativas = 0
-    while tentativas < 20:
-        hora = random.randint(1, 4)
-        minuto = random.randint(0, 59)
-        segundo = random.randint(0, 59)
-        horario = agora.replace(hour=hora, minute=minuto, second=segundo, microsecond=0)
+    for _ in range(25):
+        h = random.randint(1, 4)
+        m = random.randint(0, 59)
+        s = random.randint(0, 59)
+        horario = agora.replace(hour=h, minute=m, second=s, microsecond=0)
         if horario <= agora:
             horario += timedelta(days=1)
-
-        muito_perto = False
-        for ag in agendamentos:
-            diff = abs((ag["horario"] - horario).total_seconds())
-            if diff < 40 * 60:
-                muito_perto = True
-                break
-        if not muito_perto:
+        if not any(abs((a["horario"] - horario).total_seconds()) < 2400 for a in agendamentos):
             return horario
-        tentativas += 1
     return horario
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "Manda uma foto ou vídeo com o link na legenda.\n\n"
-        "Comandos:\n"
-        "/agendados - ver o que tá marcado\n"
-        "/cancelar - cancela o último\n"
-        "/historico - últimos posts"
-    )
+    await update.message.reply_text("Manda uma foto ou vídeo com o link na legenda.")
 
 async def receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
-    if not msg.caption:
-        await msg.reply_text("Manda o link na legenda.")
-        return
-
-    file_id = None
-    tipo = None
-    if msg.photo:
-        file_id = msg.photo[-1].file_id
-        tipo = "photo"
-    elif msg.video:
-        file_id = msg.video.file_id
-        tipo = "video"
-    else:
-        return
-
     user_id = update.effective_user.id
-    link = msg.caption.strip()
-    texto = gerar_texto(link)
 
-    pending[user_id] = {
-        "file_id": file_id,
-        "tipo": tipo,
-        "link": link,
-        "texto": texto
-    }
+    if user_id in auto_sessions:
+        return
+
+    if not msg.caption:
+        await msg.reply_text("Coloca o link na legenda.")
+        return
+
+    file_id = msg.photo[-1].file_id if msg.photo else msg.video.file_id
+    tipo = "photo" if msg.photo else "video"
+    link = msg.caption.strip()
+    texto = gerar_texto_normal(link)
+
+    pending[user_id] = {"file_id": file_id, "tipo": tipo, "link": link, "texto": texto}
 
     keyboard = [
         [InlineKeyboardButton("🎲 Agendar Aleatório", callback_data="random")],
         [InlineKeyboardButton("🕐 Horário Manual", callback_data="manual")],
         [InlineKeyboardButton("⚡ Postar Agora", callback_data="agora")],
-        [InlineKeyboardButton("❌ Cancelar", callback_data="cancel")]
+        [InlineKeyboardButton("🤖 Automatizado", callback_data="auto")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="cancel")],
     ]
-    await msg.reply_text(
-        f"Texto gerado:\n\n{texto}\n\nO que quer fazer?",
+    await msg.reply_text(f"Texto gerado:\n\n{texto}\n\nO que quer fazer?", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def receber_texto(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id not in auto_sessions:
+        return
+
+    link = update.message.text.strip()
+    if not link.startswith(("http://", "https://")):
+        await update.message.reply_text("Manda um link válido.")
+        return
+
+    sess = auto_sessions[user_id]
+    if len(sess["links"]) >= 5:
+        await update.message.reply_text("Máximo de 5 links.")
+        return
+
+    sess["links"].append(link)
+    keyboard = [[InlineKeyboardButton("✅ Pronto", callback_data="auto_pronto")]]
+    await update.message.reply_text(
+        f"✅ Link {len(sess['links'])}/5 adicionado.\nManda mais ou clica em Pronto.",
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
 
@@ -137,65 +147,103 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     user_id = query.from_user.id
+    data = query.data
 
-    if user_id not in pending:
-        await query.edit_message_text("Manda a mídia de novo.")
+    if data == "auto_pronto":
+        await mostrar_preview(query, user_id, context)
         return
-
-    data = pending.pop(user_id)
-
-    if query.data == "cancel":
+    if data == "auto_confirm":
+        await confirmar_auto(query, user_id, context)
+        return
+    if data in ("auto_cancel", "cancel"):
+        pending.pop(user_id, None)
+        auto_sessions.pop(user_id, None)
         await query.edit_message_text("Cancelado.")
         return
 
-    if query.data == "agora":
-        await postar_agora(query, context, data)
+    if user_id not in pending:
+        await query.edit_message_text("Manda a mídia novamente.")
         return
 
-    if query.data == "random":
-        horario = gerar_horario_aleatorio()
-        await criar_agendamento(query, context, data, horario)
+    pdata = pending[user_id]
+
+    if data == "auto":
+        auto_sessions[user_id] = {"file_id": pdata["file_id"], "tipo": pdata["tipo"], "links": []}
+        pending.pop(user_id, None)
+        await query.edit_message_text("Modo Automatizado ativado.\n\nManda até 5 links.\nQuando terminar, clica em Pronto.")
         return
 
-    if query.data == "manual":
-        pending[user_id] = data
-        await query.edit_message_text("Manda o horário no formato HH:MM (ex: 02:47)")
-        context.user_data["waiting"] = True
+    pending.pop(user_id, None)
+
+    if data == "agora":
+        await executar_post(context, pdata)
+        await query.edit_message_text("✅ Postado.")
+    elif data == "random":
+        await criar_agendamento(query, context, pdata, gerar_horario())
+    elif data == "manual":
+        pending[user_id] = pdata
+        context.user_data["waiting"] = user_id
+        await query.edit_message_text("Manda o horário no formato HH:MM")
+
+async def mostrar_preview(query, user_id, context):
+    sess = auto_sessions.get(user_id)
+    if not sess or not sess["links"]:
+        await query.edit_message_text("Nenhum link.")
+        return
+
+    preview = "📋 PREVIEW:\n\n"
+    horarios = []
+    for i, link in enumerate(sess["links"], 1):
+        h = gerar_horario()
+        horarios.append(h)
+        txt = gerar_texto_auto(link)
+        preview += f"{i}. {h.strftime('%H:%M')}\n{txt[:90]}...\n\n"
+
+    context.user_data["horarios_auto"] = horarios
+    keyboard = [
+        [InlineKeyboardButton("✅ Confirmar", callback_data="auto_confirm")],
+        [InlineKeyboardButton("❌ Cancelar", callback_data="auto_cancel")],
+    ]
+    await query.edit_message_text(preview, reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def confirmar_auto(query, user_id, context):
+    sess = auto_sessions.get(user_id)
+    horarios = context.user_data.get("horarios_auto", [])
+    if not sess:
+        return
+
+    for link, h in zip(sess["links"], horarios):
+        data = {
+            "file_id": sess["file_id"],
+            "tipo": sess["tipo"],
+            "texto": gerar_texto_auto(link)
+        }
+        await criar_agendamento(query, context, data, h, silencioso=True)
+
+    auto_sessions.pop(user_id, None)
+    await query.edit_message_text(f"✅ {len(sess['links'])} posts agendados!")
 
 async def receber_horario(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("waiting"):
+    user_id = context.user_data.get("waiting")
+    if not user_id or user_id not in pending:
         return
-
-    user_id = update.effective_user.id
-    if user_id not in pending:
-        return
-
-    texto = update.message.text.strip()
     try:
-        h, m = map(int, texto.split(":"))
-        if not (0 <= h <= 23 and 0 <= m <= 59):
-            raise ValueError
+        h, m = map(int, update.message.text.strip().split(":"))
     except:
-        await update.message.reply_text("Formato inválido. Use HH:MM")
+        await update.message.reply_text("Use HH:MM")
         return
 
-    data = pending.pop(user_id)
+    pdata = pending.pop(user_id)
     agora = agora_brasil()
-    horario = agora.replace(hour=h, minute=m, second=random.randint(0,59), microsecond=0)
+    horario = agora.replace(hour=h, minute=m, second=random.randint(0, 59), microsecond=0)
     if horario <= agora:
         horario += timedelta(days=1)
+    await criar_agendamento(update, context, pdata, horario)
+    context.user_data["waiting"] = None
 
-    await criar_agendamento(update, context, data, horario)
-    context.user_data["waiting"] = False
-
-async def criar_agendamento(source, context, data, horario):
-    ag = {
-        "horario": horario,
-        "data": data,
-        "task": None
-    }
+async def criar_agendamento(source, context, data, horario, silencioso=False):
+    ag = {"horario": horario, "data": data, "task": None}
     agendamentos.append(ag)
-
     segundos = (horario - agora_brasil()).total_seconds()
 
     async def job():
@@ -205,71 +253,45 @@ async def criar_agendamento(source, context, data, horario):
             agendamentos.remove(ag)
 
     ag["task"] = asyncio.create_task(job())
-
-    msg = f"✅ Agendado para {horario.strftime('%d/%m às %H:%M:%S')}"
-    if hasattr(source, "edit_message_text"):
-        await source.edit_message_text(msg)
-    else:
-        await source.message.reply_text(msg)
-
-async def postar_agora(query, context, data):
-    await query.edit_message_text("Postando agora...")
-    await executar_post(context, data)
-    await query.message.reply_text("✅ Postado.")
+    if not silencioso:
+        msg = f"✅ Agendado para {horario.strftime('%d/%m %H:%M')}"
+        if hasattr(source, "message"):
+            await source.message.reply_text(msg)
 
 async def executar_post(context, data):
-    texto = data["texto"]
-    file_id = data["file_id"]
-    tipo = data["tipo"]
     try:
-        if tipo == "photo":
-            await context.bot.send_photo(chat_id=CANAL, photo=file_id, caption=texto)
+        if data["tipo"] == "photo":
+            await context.bot.send_photo(CANAL, data["file_id"], caption=data["texto"])
         else:
-            await context.bot.send_video(chat_id=CANAL, video=file_id, caption=texto)
-        historico.append({"hora": agora_brasil(), "texto": texto[:100]})
-        if len(historico) > 20:
-            historico.pop(0)
+            await context.bot.send_video(CANAL, data["file_id"], caption=data["texto"])
     except Exception as e:
-        print(f"Erro ao postar: {e}")
+        print(e)
 
 async def cmd_agendados(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not agendamentos:
-        await update.message.reply_text("Nenhum agendamento.")
+        await update.message.reply_text("Nenhum.")
         return
-    linhas = []
-    for i, ag in enumerate(agendamentos, 1):
-        h = ag["horario"].strftime("%d/%m %H:%M")
-        linhas.append(f"{i}. {h}")
-    await update.message.reply_text("Agendados:\n" + "\n".join(linhas))
+    txt = "\n".join(f"{i}. {a['horario'].strftime('%d/%m %H:%M')}" for i, a in enumerate(agendamentos, 1))
+    await update.message.reply_text(txt)
 
 async def cmd_cancelar(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not agendamentos:
-        await update.message.reply_text("Nada pra cancelar.")
-        return
-    ag = agendamentos.pop()
-    if ag["task"]:
-        ag["task"].cancel()
-    await update.message.reply_text("Último agendamento cancelado.")
-
-async def cmd_historico(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not historico:
-        await update.message.reply_text("Nenhum post ainda.")
-        return
-    linhas = []
-    for h in historico[-10:]:
-        linhas.append(f"{h['hora'].strftime('%d/%m %H:%M')} - {h['texto'][:60]}...")
-    await update.message.reply_text("Últimos posts:\n" + "\n".join(linhas))
+    if agendamentos:
+        ag = agendamentos.pop()
+        if ag.get("task"):
+            ag["task"].cancel()
+        await update.message.reply_text("Cancelado.")
+    else:
+        await update.message.reply_text("Nada.")
 
 def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("agendados", cmd_agendados))
     app.add_handler(CommandHandler("cancelar", cmd_cancelar))
-    app.add_handler(CommandHandler("historico", cmd_historico))
     app.add_handler(MessageHandler(filters.PHOTO | filters.VIDEO, receber_midia))
     app.add_handler(CallbackQueryHandler(callback))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receber_texto))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receber_horario))
-    print("Bot online...")
     app.run_polling()
 
 if __name__ == "__main__":
