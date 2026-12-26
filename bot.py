@@ -14,40 +14,49 @@ if not TOKEN:
     raise ValueError("TOKEN não encontrado!")
 
 def gerar_texto(link):
-    tempos = ["15 MINUTOS", "20 MINUTOS", "30 MINUTOS", "45 MINUTOS", "1 HORA"]
+    tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN", "1H"]
     tempo = random.choice(tempos)
 
-    inicios = [
-        f"🚨🔥 SÓ POR {tempo} 🔥🚨",
-        f"💥💸 {tempo} APENAS 💸💥",
-        f"⏰🔥 SÓ POR {tempo} 🔥⏰",
-        f"🚀💰 {tempo} RESTANTES 💰🚀",
-        f"⚠️🔥 {tempo} 🔥⚠️",
+    jogadores = random.randint(180, 420)
+    variacao = random.choice(["subindo", "oscilando", "aumentando", "em alta"])
+
+    titulos = [
+        f"🔥 {tempo} • AO VIVO",
+        f"🚨 {tempo} RESTANTES",
+        f"💥 JANELA ABERTA • {tempo}",
+        f"⚡ {tempo} • MELHOR MOMENTO",
+        f"🎯 {tempo} • PICO AGORA",
     ]
 
-    meios = [
-        "Esse link tá pagando demais agora.",
-        "Tá pagando muito nesse horário.",
-        "Melhor horário ativo agora.",
-        "PAGANDO DEMAIS nesse momento.",
-        "Agora é o melhor horário.",
-        "Tá num dos melhores horários.",
-        "O link tá forte agora.",
+    linhas = [
+        f"Usuários jogando: {jogadores} ({variacao})",
+        f"{jogadores} pessoas nesse link agora",
+        f"Pico de {jogadores} usuários ativos",
+        f"Movimento forte • {jogadores} online",
+    ]
+
+    chamadas = [
+        "Esse horário tá pagando diferente.",
+        "Não é todo dia que abre assim.",
+        "Quem entrou agora tá saindo na frente.",
+        "O movimento tá forte nesse momento.",
+        "Janela curta e movimento alto.",
+        "Tá rolando agora. Depois muda.",
+        "Melhor entrada do horário.",
     ]
 
     finais = [
-        "Entra antes de acabar.",
-        "Entra agora, depois pode mudar.",
-        "Quem entrar agora aproveita mais.",
-        "Não enrola. Entra e testa.",
-        "Entra enquanto ainda tá assim.",
-        "Aproveita antes de fechar.",
-        "Entra e vê por conta própria.",
+        "Entra enquanto a janela tá aberta.",
+        "Testa agora antes de fechar.",
+        "Aproveita o pico.",
+        "Entra e confere.",
+        "Não deixa passar.",
     ]
 
     texto = (
-        f"{random.choice(inicios)}\n\n"
-        f"{random.choice(meios)}\n\n"
+        f"{random.choice(titulos)}\n\n"
+        f"{random.choice(linhas)}\n"
+        f"{random.choice(chamadas)}\n\n"
         f"{random.choice(finais)}\n\n"
         f"👉 {link}"
     )
