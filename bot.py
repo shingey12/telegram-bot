@@ -2,6 +2,7 @@ import random
 import asyncio
 import os
 import sqlite3
+import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -78,11 +79,10 @@ def add_history(horario, texto, status):
     conn.commit()
     conn.close()
 
-def gerar_texto_normal(link, jogadores=None):
-    if jogadores is None:
-        jogadores = random.randint(190, 380)
+def gerar_texto_normal(link):
     tempos = ["15 MIN", "20 MIN", "25 MIN", "30 MIN", "40 MIN", "45 MIN"]
     tempo = random.choice(tempos)
+    jogadores = random.randint(190, 380)
     entraram = random.randint(25, 70)
     minutos = random.randint(4, 12)
     var = random.choice(["subindo", "oscilando", "em alta", "subindo rápido"])
@@ -93,9 +93,14 @@ def gerar_texto_normal(link, jogadores=None):
         f"🔥💀 {tempo} • JANELA CURTA 💀🔥",
         f"⚡🚨 {tempo} • PICO AGORA 🚨⚡",
     ])
-    linhas = [
+
+    # Uma linha principal com o número
+    linha_numero = random.choice([
         f"👥 {jogadores} usuários agora ({var})",
         f"🔥 {jogadores} pessoas nesse link agora",
+    ])
+
+    outras = [
         f"⚡ {entraram} pessoas entraram nos últimos {minutos} min",
         f"📉 Fora desse horário o movimento cai",
     ]
@@ -112,8 +117,12 @@ def gerar_texto_normal(link, jogadores=None):
         "Não fica olhando. Entra.",
         "Aproveita antes de fechar.",
     ])
-    extras = random.sample(linhas, k=random.randint(2, 3))
-    return f"{titulo}\n\n" + "\n".join(extras) + f"\n\n{chamada}\n{final}\n\n👉 {link}", jogadores
+
+    extras = [linha_numero] + random.sample(outras, k=random.randint(0, 2))
+    random.shuffle(extras)
+
+    texto = f"{titulo}\n\n" + "\n".join(extras) + f"\n\n{chamada}\n{final}\n\n👉 {link}"
+    return texto
 
 def gerar_texto_auto(link):
     jogadores = random.randint(190, 380)
@@ -130,6 +139,10 @@ def gerar_texto_auto(link):
         f"⚠️ {jogadores} USUÁRIOS ONLINE ⚠️\nENTRA E TESTA\n\n👉 {link}",
     ]
     return random.choice(opcoes)
+
+def atualizar_numero(texto, novo_numero):
+    """Substitui o primeiro número de 3 dígitos encontrado pelo novo número."""
+    return re.sub(r'\b\d{3}\b', str(novo_numero), texto, count=1)
 
 def gerar_horario():
     agora_dt = agora()
@@ -182,7 +195,7 @@ async def receber_midia(update: Update, context: ContextTypes.DEFAULT_TYPE):
     file_id = msg.photo[-1].file_id if msg.photo else msg.video.file_id
     tipo = "photo" if msg.photo else "video"
     link = msg.caption.strip()
-    texto, _ = gerar_texto_normal(link)
+    texto = gerar_texto_normal(link)
 
     pending[user_id] = {"file_id": file_id, "tipo": tipo, "link": link, "texto": texto}
 
@@ -350,25 +363,20 @@ async def criar_agendamento(context, data, horario):
 
     asyncio.create_task(job())
 
-async def animar_numero(context, chat_id, message_id, link, tipo_texto="normal"):
-    """Edita a mensagem algumas vezes mudando o número."""
-    await asyncio.sleep(random.randint(18, 28))
-    for i in range(random.randint(2, 3)):
+async def animar_numero(context, chat_id, message_id, texto_original):
+    """Só muda o número, mantém o resto do texto."""
+    await asyncio.sleep(random.randint(15, 25))
+    texto_atual = texto_original
+    for _ in range(random.randint(2, 3)):
         try:
-            novo_num = random.randint(180, 410)
-            if tipo_texto == "normal":
-                novo_texto, _ = gerar_texto_normal(link, jogadores=novo_num)
-            else:
-                # Para auto, só muda o número na primeira linha de forma simples
-                novo_texto = gerar_texto_auto(link).replace(
-                    str(random.randint(190, 380)), str(novo_num), 1
-                )
+            novo_num = random.randint(175, 420)
+            texto_atual = atualizar_numero(texto_atual, novo_num)
             await context.bot.edit_message_caption(
                 chat_id=chat_id,
                 message_id=message_id,
-                caption=novo_texto
+                caption=texto_atual
             )
-            await asyncio.sleep(random.randint(20, 35))
+            await asyncio.sleep(random.randint(18, 32))
         except Exception as e:
             print(f"Erro ao animar: {e}")
             break
@@ -380,10 +388,8 @@ async def executar_post(context, data, sid=None, horario=None):
         else:
             msg = await context.bot.send_video(CANAL, data["file_id"], caption=data["texto"])
 
-        # Inicia animação do número (só se tiver link)
-        if "link" in data or "👉" in data.get("texto", ""):
-            link = data.get("link") or data["texto"].split("👉")[-1].strip()
-            asyncio.create_task(animar_numero(context, msg.chat_id, msg.message_id, link))
+        # Anima só o número
+        asyncio.create_task(animar_numero(context, msg.chat_id, msg.message_id, data["texto"]))
 
         if sid:
             update_status(sid, "posted")
